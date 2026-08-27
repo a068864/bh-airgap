@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+wheels/
+data/
+browser-profile/
+dist/
+.env
+.env*
+*.log
+.DS_Store
