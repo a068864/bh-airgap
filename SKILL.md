@@ -1,7 +1,7 @@
 ---
 name: bh-airgap
 description: >-
-  Drives a dedicated Chromium-based browser over loopback CDP.
+  Drive a dedicated Chromium-based browser over loopback CDP.
   Use for click, type, navigate, JS rendering, screenshots, live XPaths,
   or smoke of a browser UI. Do not use for public HTTP (curl), the managed
   work browser, or passwords.
