@@ -11,7 +11,7 @@ for _stream in (sys.stdout, sys.stderr):
 from .admin import ensure_daemon, restart_daemon
 from .helpers import *
 
-HELP = """bh-airgap — dedicated Edge/Chrome on loopback CDP.
+HELP = """bh-airgap — dedicated Chromium-based browser on loopback CDP.
 
   bh.cmd -c "print(page_info())"
   bh.cmd --reload     stop the daemon so the next call starts fresh

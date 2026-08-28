@@ -1,4 +1,4 @@
-"""Stdlib Chrome DevTools Protocol client: JSON-RPC over a WebSocket.
+"""Stdlib CDP client: JSON-RPC over a WebSocket.
 
 Replaces cdp-use + websockets for the subset daemon.py actually uses
 (start / send_raw / monkey-patchable _event_registry.handle_event).
@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _OP_CONT, _OP_TEXT, _OP_BIN, _OP_CLOSE, _OP_PING, _OP_PONG = 0, 1, 2, 8, 9, 10
 _MAX_FRAME = 100 * 1024 * 1024  # screenshots; same default as cdp-use
-# ponytail: no client keepalive pings (Chrome pings; loopback TCP is enough).
+# ponytail: no client keepalive pings (the browser pings; loopback TCP is enough).
 # Upgrade: periodic ping if a proxy ever sits in front and goes silent.
 
 

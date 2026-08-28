@@ -37,3 +37,20 @@ def tmp_dir() -> Path:
 def workspace_dir() -> Path:
     raw = os.environ.get("BH_AGENT_WORKSPACE")
     return ensure_private_dir(Path(raw).expanduser().resolve() if raw else home_dir() / "agent-workspace")
+
+
+def repo_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
+def load_env() -> None:
+    """Load repo and workspace .env into os.environ (setdefault, first file wins)."""
+    for p in (repo_root() / ".env", workspace_dir() / ".env"):
+        if not p.exists():
+            continue
+        for line in p.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))

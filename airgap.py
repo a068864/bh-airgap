@@ -1,4 +1,4 @@
-"""Local Edge harness. Dedicated profile, loopback CDP, stdlib only.
+"""Local Chromium-based harness. Dedicated profile, loopback CDP, stdlib only.
 
   python airgap.py install    # stamp skill with absolute launcher path
   bh.cmd -c "print(page_info())"
@@ -170,7 +170,7 @@ def cdp_ready(timeout: float = 0.6) -> dict | None:
 def launch_browser() -> None:
     browser = find_browser()
     if browser is None:
-        sys.exit("airgap: no Edge/Chrome found. Set BH_BROWSER_PATH to msedge.exe")
+        sys.exit("airgap: no Chromium-based browser found. Set BH_BROWSER_PATH")
     cmd = [
         str(browser),
         f"--user-data-dir={profile_dir()}",
@@ -206,8 +206,8 @@ def ensure_browser(wait: float = 20.0) -> dict:
             return info
         time.sleep(0.25)
     sys.exit(
-        f"airgap: Edge did not open CDP on {cdp_url()}. Managed Edge likely has "
-        "RemoteDebuggingAllowed=false. Request an exception or stop."
+        f"airgap: browser did not open CDP on {cdp_url()}. Managed Chromium-based "
+        "browsers likely have RemoteDebuggingAllowed=false. Request an exception or stop."
     )
 
 
@@ -302,7 +302,7 @@ def run(argv: list[str]) -> None:
         sys.exit("airgap: BU_CDP_URL must be loopback")
     if argv[:1] == ["--airgap-check"]:
         sys.exit(airgap_check())
-    if argv[:1] in (["edge"], ["chrome"], ["browser"]):
+    if argv[:1] in (["browser"], ["chromium"], ["edge"], ["chrome"]):
         info = ensure_browser()
         print(f"dedicated browser ready: {info.get('Browser', '?')} at {cdp_url()}")
         return

@@ -6,10 +6,11 @@ import socket
 import subprocess
 import sys
 import time
-from pathlib import Path
 
 from . import _ipc as ipc
 from . import paths
+
+paths.load_env()
 
 
 def _process_start_time(pid):
@@ -79,22 +80,6 @@ def _process_start_time(pid):
             kernel32.CloseHandle(h)
     return None
 
-
-def _load_env():
-    repo_root = Path(__file__).resolve().parents[2]
-    workspace = paths.workspace_dir()
-    for p in (repo_root / ".env", workspace / ".env"):
-        if not p.exists():
-            continue
-        for line in p.read_text(encoding="utf-8-sig", errors="replace").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
-
-
-_load_env()
 
 NAME = os.environ.get("BU_NAME", "default")
 

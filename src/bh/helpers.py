@@ -4,36 +4,14 @@ Core helpers live here. Agent-editable helpers live in
 BH_AGENT_WORKSPACE/agent_helpers.py.
 """
 import base64, importlib.util, json, math, os, sys, time, urllib.request
-from pathlib import Path
 from urllib.parse import urlparse
 
 from . import _ipc as ipc
 from . import paths
 
 
-CORE_DIR = Path(__file__).resolve().parent
-REPO_ROOT = CORE_DIR.parent.parent
 AGENT_WORKSPACE = paths.workspace_dir()
-
-
-def _load_env():
-    paths = [REPO_ROOT / ".env", AGENT_WORKSPACE / ".env"]
-    for p in paths:
-        if not p.exists():
-            continue
-        _load_env_file(p)
-
-
-def _load_env_file(p):
-    for line in p.read_text(encoding="utf-8-sig", errors="replace").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
-
-
-_load_env()
+paths.load_env()
 
 NAME = os.environ.get("BU_NAME", "default")
 INTERNAL = ("chrome://", "chrome-untrusted://", "devtools://", "chrome-extension://", "about:")
@@ -152,7 +130,7 @@ def page_info():
 
     If a native dialog (alert/confirm/prompt/beforeunload) is open, returns
     {dialog: {type, message, ...}} instead — the page's JS thread is frozen
-    until the dialog is handled (see interaction-skills/dialogs.md)."""
+    until the dialog is handled."""
     dialog = _send({"meta": "pending_dialog"}).get("dialog")
     if dialog:
         return {"dialog": dialog}
@@ -196,7 +174,7 @@ def fill_input(selector, text, clear_first=True, timeout=0.0):
     if clear_first:
         # Dispatch select-all directly — NOT via press_key, which always emits a
         # `char` event for single-char keys. With Ctrl/Cmd held, that `char`
-        # makes Chrome treat the input as a printable "a" instead of firing the
+        # makes the browser treat the input as a printable "a" instead of firing the
         # select-all shortcut, leaving the field uncleared.
         mods = 4 if sys.platform == "darwin" else 2  # Cmd on macOS, Ctrl elsewhere
         select_all = {"key": "a", "code": "KeyA", "modifiers": mods,
@@ -265,13 +243,13 @@ def _is_agent_startup_placeholder(title, url):
     )
 
 
-def list_tabs(include_chrome=True):
+def list_tabs(include_internal=True):
     out = []
     for t in cdp("Target.getTargets")["targetInfos"]:
         if t["type"] != "page": continue
         url = t.get("url", "")
         if _is_agent_startup_placeholder(t.get("title", ""), url): continue
-        if not include_chrome and url.startswith(INTERNAL): continue
+        if not include_internal and url.startswith(INTERNAL): continue
         out.append({
             "targetId": t["targetId"],
             "target_id": t["targetId"],
@@ -299,19 +277,19 @@ def _target_id(target):
     return (target.get("targetId") or target.get("target_id")) if isinstance(target, dict) else target
 
 def activate_tab(target):
-    """Make a target the visible Chrome tab.
+    """Make a target the visible tab.
 
     This is intentionally separate from switch_tab(): attaching the agent to a
-    target does not require taking over the user's visible Chrome tab.
+    target does not require taking over the user's visible tab.
     """
     target_id = _target_id(target)
     cdp("Target.activateTarget", targetId=target_id)
     return target_id
 
 def switch_tab(target, activate=False):
-    """Attach the agent without changing Chrome's visible tab by default.
+    """Attach the agent without changing the visible tab by default.
 
-    Pass activate=True only when Chrome must visibly show the target. The horse
+    Pass activate=True only when the browser must visibly show the target. The horse
     marker still moves to the attached target so the user can find it.
     """
     # Accept either a raw targetId string or the dict returned by current_tab() / list_tabs(),
@@ -363,7 +341,7 @@ def close_tab(target=None):
 
 def ensure_real_tab():
     """Switch to a real user tab if current is chrome:// / internal / stale."""
-    tabs = list_tabs(include_chrome=False)
+    tabs = list_tabs(include_internal=False)
     if not tabs:
         return None
     try:
@@ -408,7 +386,7 @@ def wait_for_element(selector, timeout=10.0, visible=False):
         # visibility:hidden / opacity:0 on parents, which a getComputedStyle
         # check on the element alone misses (it returns the descendant's own
         # style, not the inherited "is this rendered" state). Falls back to
-        # the per-element CSS check on older Chrome that lacks checkVisibility.
+        # the per-element CSS check on older Chromium that lacks checkVisibility.
         check = (
             f"(()=>{{const e=document.querySelector({json.dumps(selector)});"
             f"if(!e)return false;"
@@ -463,7 +441,7 @@ def wait_for_network_idle(timeout=10.0, idle_ms=500):
 def js(expression, target_id=None):
     """Run JS in the attached tab (default) or inside an iframe target (via iframe_target()).
 
-    Expressions are evaluated as-is first. If Chrome reports an illegal top-level
+    Expressions are evaluated as-is first. If the browser reports an illegal top-level
     `return`, the snippet is retried inside a function wrapper, so both
     `document.title` and `const x = 1; return x` work without mis-wrapping nested
     functions that contain their own returns.
@@ -477,18 +455,15 @@ def js(expression, target_id=None):
         raise
 
 
-_KC = {"Enter": 13, "Tab": 9, "Escape": 27, "Backspace": 8, " ": 32, "ArrowLeft": 37, "ArrowUp": 38, "ArrowRight": 39, "ArrowDown": 40}
-
-
 def dispatch_key(selector, key="Enter", event="keypress"):
     """Dispatch a DOM KeyboardEvent on the matched element.
 
     Use this when a site reacts to synthetic DOM key events on an element more reliably
     than to raw CDP input events.
     """
-    kc = _KC.get(key, ord(key) if len(key) == 1 else 0)
+    vk = _KEYS[key][0] if key in _KEYS else (ord(key) if len(key) == 1 else 0)
     js(
-        f"(()=>{{const e=document.querySelector({json.dumps(selector)});if(e){{e.focus();e.dispatchEvent(new KeyboardEvent({json.dumps(event)},{{key:{json.dumps(key)},code:{json.dumps(key)},keyCode:{kc},which:{kc},bubbles:true}}));}}}})()"
+        f"(()=>{{const e=document.querySelector({json.dumps(selector)});if(e){{e.focus();e.dispatchEvent(new KeyboardEvent({json.dumps(event)},{{key:{json.dumps(key)},code:{json.dumps(key)},keyCode:{vk},which:{vk},bubbles:true}}));}}}})()"
     )
 
 def upload_file(selector, path):

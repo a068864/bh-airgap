@@ -3,32 +3,12 @@ from __future__ import annotations
 import asyncio, json, os, sys, time, urllib.error, urllib.request
 from urllib.parse import urlparse
 from collections import deque
-from pathlib import Path
 
 from . import _ipc as ipc
 from . import paths
 from ._cdp import CDPClient
 
-
-def _load_env():
-    repo_root = Path(__file__).resolve().parents[2]
-    workspace = paths.workspace_dir()
-    for p in (repo_root / ".env", workspace / ".env"):
-        if not p.exists():
-            continue
-        _load_env_file(p)
-
-
-def _load_env_file(p):
-    for line in p.read_text(encoding="utf-8-sig", errors="replace").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
-
-
-_load_env()
+paths.load_env()
 
 NAME = os.environ.get("BU_NAME", "default")
 SOCK = ipc.sock_addr(NAME)
@@ -36,6 +16,7 @@ LOG = str(ipc.log_path(NAME))
 PID = str(ipc.pid_path(NAME))
 BUF = 500
 INTERNAL = ("chrome://", "chrome-untrusted://", "devtools://", "chrome-extension://", "about:")
+MARK_JS = "if(!document.title.startsWith('\U0001F434'))document.title='\U0001F434 '+document.title"
 HANDSHAKE_TIMEOUT = 15
 RECOVERY_CANCEL_DRAIN_TIMEOUT = 2
 
@@ -77,7 +58,7 @@ def get_ws_url():
             last_err = e
             if e.code == 403:
                 raise RuntimeError(
-                    "permission-blocked: Chrome is reachable, but remote debugging was not allowed"
+                    "permission-blocked: browser is reachable, but remote debugging was not allowed"
                 )
             time.sleep(1)
         except Exception as e:
@@ -123,6 +104,24 @@ class Daemon:
         self.dialog = None
         self.stop = None
 
+    async def _attach_to_page(self, page, replaces_session=None, enable_domains=True):
+        tid = page["targetId"]
+        self.session = (await self.cdp.send_raw(
+            "Target.attachToTarget", {"targetId": tid, "flatten": True}
+        ))["sessionId"]
+        self._record_session_replacement(replaces_session, self.session)
+        self.target_id = tid
+        log(f"attached {tid} ({page.get('url', '')[:80]}) session={self.session}")
+        if enable_domains:
+            await self._enable_default_domains(self.session)
+        return page
+
+    def _schedule_mark(self, session_id):
+        asyncio.create_task(_silent(asyncio.wait_for(
+            self.cdp.send_raw("Runtime.evaluate", {"expression": MARK_JS}, session_id=session_id),
+            timeout=2,
+        )))
+
     async def attach_first_page(self, replaces_session=None, enable_domains=True):
         """Attach to a real page (or any page). Sets self.session. Returns attached target or None."""
         targets = (await self.cdp.send_raw("Target.getTargets"))["targetInfos"]
@@ -141,16 +140,7 @@ class Daemon:
                         self.dedicated_target_id = tid
                         log(f"named daemon {NAME}: created dedicated tab ({tid})")
                         page = {"targetId": tid, "url": "about:blank", "type": "page"}
-            tid = page["targetId"]
-            self.session = (await self.cdp.send_raw(
-                "Target.attachToTarget", {"targetId": tid, "flatten": True}
-            ))["sessionId"]
-            self._record_session_replacement(replaces_session, self.session)
-            self.target_id = tid
-            log(f"attached {tid} ({page.get('url','')[:80]}) session={self.session}")
-            if enable_domains:
-                await self._enable_default_domains(self.session)
-            return page
+            return await self._attach_to_page(page, replaces_session, enable_domains)
 
         pages = [t for t in targets if is_real_page(t)]
         if not pages:
@@ -163,15 +153,7 @@ class Daemon:
             ))["targetId"]
             log(f"no real pages found, created about:blank ({tid})")
             pages = [{"targetId": tid, "url": "about:blank", "type": "page"}]
-        self.session = (await self.cdp.send_raw(
-            "Target.attachToTarget", {"targetId": pages[0]["targetId"], "flatten": True}
-        ))["sessionId"]
-        self._record_session_replacement(replaces_session, self.session)
-        self.target_id = pages[0]["targetId"]
-        log(f"attached {pages[0]['targetId']} ({pages[0].get('url','')[:80]}) session={self.session}")
-        if enable_domains:
-            await self._enable_default_domains(self.session)
-        return pages[0]
+        return await self._attach_to_page(pages[0], replaces_session, enable_domains)
 
     async def _enable_default_domains(self, session_id):
         async def enable_one(d):
@@ -238,7 +220,6 @@ class Daemon:
             raise RuntimeError(f"CDP WS handshake failed: {e}")
         await self.attach_first_page()
         orig = self.cdp._event_registry.handle_event
-        mark_js = "if(!document.title.startsWith('\U0001F434'))document.title='\U0001F434 '+document.title"
         async def tap(method, params, session_id=None):
             self.events.append({"method": method, "params": params, "session_id": session_id})
             if method == "Page.javascriptDialogOpening":
@@ -246,7 +227,7 @@ class Daemon:
             elif method == "Page.javascriptDialogClosed":
                 self.dialog = None
             elif method in ("Page.loadEventFired", "Page.domContentEventFired"):
-                asyncio.create_task(_silent(asyncio.wait_for(self.cdp.send_raw("Runtime.evaluate", {"expression": mark_js}, session_id=self.session), timeout=2)))
+                self._schedule_mark(self.session)
             return await orig(method, params, session_id)
         self.cdp._event_registry.handle_event = tap
 
@@ -268,21 +249,6 @@ class Daemon:
             except Exception:
                 return {"error": "cdp_disconnected"}
             return {"targetId": info.get("targetId"), "url": info.get("url", ""), "title": info.get("title", "")}
-        if meta == "connection_status":
-            if not self.target_id:
-                return {"error": "not_attached"}
-            try:
-                info = (await self.cdp.send_raw("Target.getTargetInfo", {"targetId": self.target_id}))["targetInfo"]
-            except Exception:
-                return {"error": "cdp_disconnected"}
-            page = None
-            if is_real_page(info):
-                page = {
-                    "targetId": info.get("targetId"),
-                    "title": info.get("title") or "(untitled)",
-                    "url": info.get("url") or "",
-                }
-            return {"target_id": self.target_id, "session_id": self.session, "page": page}
         if meta == "set_session":
             async with self._session_state_lock:
                 old_session = self.session
@@ -301,14 +267,7 @@ class Daemon:
                 tasks.append(disable_old())
             tasks.append(self._enable_default_domains(new_session))
             await asyncio.gather(*tasks)
-            asyncio.create_task(_silent(asyncio.wait_for(
-                self.cdp.send_raw(
-                    "Runtime.evaluate",
-                    {"expression": "if(!document.title.startsWith('\U0001F434'))document.title='\U0001F434 '+document.title"},
-                    session_id=new_session,
-                ),
-                timeout=2,
-            )))
+            self._schedule_mark(new_session)
             return {"session_id": new_session}
         if meta == "pending_dialog": return {"dialog": self.dialog}
         if meta == "shutdown":
@@ -416,12 +375,8 @@ async def main():
     await serve(d)
 
 
-def already_running():
-    return ipc.ping(NAME, timeout=1.0)
-
-
 if __name__ == "__main__":
-    if already_running():
+    if ipc.ping(NAME, timeout=1.0):
         print(f"daemon already running on {SOCK}", file=sys.stderr)
         sys.exit(0)
     open(LOG, "w").close()

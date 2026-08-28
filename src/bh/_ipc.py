@@ -21,8 +21,6 @@ BH_RUNTIME_DIR_SHARED = os.environ.get("BH_RUNTIME_DIR_SHARED") == "1"
 BH_TMP_DIR_SHARED = os.environ.get("BH_TMP_DIR_SHARED") == "1"
 _TMP = paths.tmp_dir()
 _RUNTIME = paths.ensure_private_dir(Path(BH_RUNTIME_DIR).expanduser().resolve()) if BH_RUNTIME_DIR else paths.runtime_dir()
-_TMP.mkdir(parents=True, exist_ok=True)
-_RUNTIME.mkdir(parents=True, exist_ok=True)
 _NAME_RE = re.compile(r"\A[A-Za-z0-9_-]{1,64}\Z")
 
 # Set by serve() on Windows. Daemon's handle() requires every request to carry
@@ -106,25 +104,30 @@ def request(c, token, req):
     return json.loads(data or b"{}")
 
 
+def _ping_dict(name, timeout=1.0):
+    """Parsed ping object from a live daemon, or None if unreachable / not our shape."""
+    try:
+        c, token = connect(name, timeout=timeout)
+    except (FileNotFoundError, ConnectionRefusedError, TimeoutError, socket.timeout, OSError):
+        return None
+    try:
+        resp = request(c, token, {"meta": "ping"})
+        return resp if isinstance(resp, dict) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+    finally:
+        try:
+            c.close()
+        except OSError:
+            pass
+
+
 def ping(name, timeout=1.0):
     """True iff a live daemon answers our ping. Defends against stale .port files
     + port reuse: a bare TCP connect can succeed against an unrelated process that
     grabbed the port after our daemon crashed; only our daemon answers {"pong":true}."""
-    try:
-        c, token = connect(name, timeout=timeout)
-    except (FileNotFoundError, ConnectionRefusedError, TimeoutError, socket.timeout, OSError):
-        return False
-    try:
-        resp = request(c, token, {"meta": "ping"})
-        # request() returns parsed JSON, which may be any valid value (a list,
-        # scalar, etc. from a stale or hostile endpoint). Anything that isn't
-        # a {pong: true} dict counts as "not our daemon" — never .get() blindly.
-        return isinstance(resp, dict) and resp.get("pong") is True
-    except (OSError, ValueError, AttributeError):
-        return False
-    finally:
-        try: c.close()
-        except OSError: pass
+    resp = _ping_dict(name, timeout=timeout)
+    return resp is not None and resp.get("pong") is True
 
 
 def identify(name, timeout=1.0):
@@ -133,33 +136,20 @@ def identify(name, timeout=1.0):
     Used by restart_daemon() to signal a process whose identity has been
     verified end-to-end (live IPC + self-reported PID), instead of trusting
     a pid file whose number may have been reused by an unrelated process."""
-    try:
-        c, token = connect(name, timeout=timeout)
-    except (FileNotFoundError, ConnectionRefusedError, TimeoutError, socket.timeout, OSError):
+    resp = _ping_dict(name, timeout=timeout)
+    if resp is None or resp.get("pong") is not True:
         return None
-    try:
-        resp = request(c, token, {"meta": "ping"})
-        # request() returns parsed JSON, which may be any valid value (a list,
-        # scalar, etc. from a stale or hostile endpoint). Anything that isn't
-        # a {pong: true} dict gets None — never .get() on a non-dict.
-        if not isinstance(resp, dict) or resp.get("pong") is not True:
-            return None
-        pid = resp.get("pid")
-        # `type(pid) is int` (not isinstance) intentionally rejects bool: in
-        # Python, isinstance(True, int) is True, so a hostile/buggy daemon
-        # could reply with {"pid": True} and we'd treat that as PID 1 (init).
-        # Also reject 0/negatives — os.kill(0, sig) signals every process in
-        # the calling process group, os.kill(-1, sig) signals every process
-        # the caller can. Upper bound is 2**31 because C pid_t is typically
-        # signed 32-bit and a value outside that range makes os.kill() raise
-        # OverflowError, which would propagate out of restart_daemon() before
-        # its cleanup. Linux pid_max is also bounded at 2**22 in practice.
-        return pid if type(pid) is int and 0 < pid < (1 << 31) else None
-    except (OSError, ValueError, AttributeError):
-        return None
-    finally:
-        try: c.close()
-        except OSError: pass
+    pid = resp.get("pid")
+    # `type(pid) is int` (not isinstance) intentionally rejects bool: in
+    # Python, isinstance(True, int) is True, so a hostile/buggy daemon
+    # could reply with {"pid": True} and we'd treat that as PID 1 (init).
+    # Also reject 0/negatives — os.kill(0, sig) signals every process in
+    # the calling process group, os.kill(-1, sig) signals every process
+    # the caller can. Upper bound is 2**31 because C pid_t is typically
+    # signed 32-bit and a value outside that range makes os.kill() raise
+    # OverflowError, which would propagate out of restart_daemon() before
+    # its cleanup. Linux pid_max is also bounded at 2**22 in practice.
+    return pid if type(pid) is int and 0 < pid < (1 << 31) else None
 
 
 async def serve(name, handler):

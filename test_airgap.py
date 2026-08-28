@@ -46,7 +46,7 @@ def test_blocked():
     assert airgap.blocked_cli(["telemetry", "enable"])
     assert airgap.blocked_cli(["recordings", "enable"])
     assert airgap.blocked_cli(["telemetry", "status"]) is None
-    assert airgap.blocked_cli(["edge"]) is None
+    assert airgap.blocked_cli(["browser"]) is None
 
 
 def test_code():
@@ -95,6 +95,16 @@ def test_no_pypi_deps():
             assert token not in text, f"{path.name} still mentions {token}"
     for name in ("auth.py", "telemetry.py", "recorder.py", "video.py", "video_render.py", "macos.py"):
         assert not (src / name).exists(), name
+
+
+def test_shared_env_and_ping():
+    airgap.apply_lockdown(os.environ)
+    from bh import paths
+    from bh import _ipc as ipc
+
+    paths.load_env()
+    assert ipc.ping("no-such-daemon", timeout=0.2) is False
+    assert ipc.identify("no-such-daemon", timeout=0.2) is None
 
 
 def test_ws_accept_key():
@@ -226,6 +236,7 @@ if __name__ == "__main__":
     test_skill_md()
     test_package_importable()
     test_no_pypi_deps()
+    test_shared_env_and_ping()
     test_ws_accept_key()
     test_cdp_client()
     print("ok")
