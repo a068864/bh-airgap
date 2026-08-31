@@ -37,29 +37,7 @@ WIN_BROWSERS = (
     r"Google\Chrome\Application\chrome.exe",
     r"Chromium\Application\chrome.exe",
 )
-LINUX_BROWSERS = (
-    "microsoft-edge-stable",
-    "microsoft-edge",
-    "google-chrome-stable",
-    "google-chrome",
-    "chromium-browser",
-    "chromium",
-)
 SKILL_NAME = "bh-airgap"
-HELP = """bh-airgap — dedicated Chromium-based browser on loopback CDP.
-
-  bh.cmd install           copy skill to ~/.config/bh/skills/bh-airgap/
-  bh.cmd --airgap-check    python / browser / CDP / skill (does not start the browser)
-  bh.cmd browser           start the dedicated browser
-  bh.cmd stop              stop the daemon and dedicated browser
-  bh.cmd --reload          stop the daemon (browser stays up)
-  bh.cmd -c "..."          run a snippet with helpers pre-imported
-  bh.cmd script.py         run a file
-
-Helpers include page_info, new_tab, goto_url, wait_for_load, wait_for_element,
-wait_for_url, wait_for_text, click_at_xy, click_selector, click_node, ax_nodes,
-fill_input, select_option, handle_dialog, capture_screenshot, js, cdp.
-"""
 
 
 def need_py() -> None:
@@ -174,7 +152,7 @@ def find_browser() -> Path | None:
                 if p.is_file():
                     return p
         return None
-    for name in LINUX_BROWSERS:
+    for name in ("microsoft-edge", "google-chrome-stable", "google-chrome", "chromium"):
         w = shutil.which(name)
         if w:
             return Path(w)
@@ -193,7 +171,6 @@ def launch_browser() -> None:
     browser = find_browser()
     if browser is None:
         sys.exit("airgap: no Chromium-based browser found. Set BH_BROWSER_PATH")
-    extra = [a for a in (os.environ.get("BH_BROWSER_ARGS") or "").split() if a]
     cmd = [
         str(browser),
         f"--user-data-dir={profile_dir()}",
@@ -204,7 +181,6 @@ def launch_browser() -> None:
         "--no-default-browser-check",
         "--disable-sync",
         "--disable-extensions",
-        *extra,
         "about:blank",
     ]
     kwargs: dict = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
@@ -319,78 +295,8 @@ def install() -> None:
     print("install ok. Next: bh.cmd --airgap-check")
 
 
-def _iter_profile_browser_pids():
-    """PIDs whose command line is our dedicated profile + CDP port."""
-    marker = f"--user-data-dir={profile_dir()}"
-    port_marker = f"--remote-debugging-port={CDP_PORT}"
-    proc = Path("/proc")
-    if sys.platform.startswith("linux") and proc.is_dir():
-        for p in proc.iterdir():
-            if not p.name.isdigit():
-                continue
-            try:
-                cmd = (p / "cmdline").read_bytes()
-            except OSError:
-                continue
-            text = cmd.replace(b"\x00", b" ").decode("utf-8", "replace")
-            if marker in text and port_marker in text:
-                yield int(p.name)
-        return
-    if sys.platform == "win32":
-        return
-    try:
-        out = subprocess.check_output(
-            ["ps", "-ax", "-o", "pid=,command="],
-            text=True, errors="replace", timeout=5,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return
-    for line in out.splitlines():
-        line = line.strip()
-        if marker not in line or port_marker not in line:
-            continue
-        try:
-            yield int(line.split(None, 1)[0])
-        except ValueError:
-            continue
-
-
-def _kill_profile_browser() -> int:
-    import signal
-
-    killed = 0
-    for pid in _iter_profile_browser_pids():
-        try:
-            os.kill(pid, signal.SIGTERM)
-            killed += 1
-        except OSError:
-            pass
-    return killed
-
-
-def stop_all() -> None:
-    prepare_src()
-    from bh.admin import daemon_alive, restart_daemon
-
-    if daemon_alive():
-        try:
-            from bh.helpers import cdp
-            cdp("Browser.close")
-        except Exception:
-            pass
-        restart_daemon()
-    _kill_profile_browser()
-    deadline = time.time() + 5
-    while time.time() < deadline and cdp_ready(timeout=0.3):
-        time.sleep(0.2)
-    print("stopped")
-
-
 def run(argv: list[str]) -> None:
     need_py()
-    if argv[:1] in (["-h"], ["--help"], ["help"]) or (not argv and sys.stdin.isatty()):
-        print(HELP.replace("bh.cmd", bh_cmd().name))
-        return
     apply_lockdown(os.environ)
     if not is_loopback_url(os.environ["BU_CDP_URL"]):
         sys.exit("airgap: BU_CDP_URL must be loopback")
@@ -399,9 +305,6 @@ def run(argv: list[str]) -> None:
     if argv[:1] in (["browser"], ["chromium"], ["edge"], ["chrome"]):
         info = ensure_browser()
         print(f"dedicated browser ready: {info.get('Browser', '?')} at {cdp_url()}")
-        return
-    if argv[:1] == ["stop"]:
-        stop_all()
         return
     reason = blocked_cli(argv)
     if reason:

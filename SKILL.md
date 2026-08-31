@@ -15,7 +15,7 @@ Helpers are pre-imported.
 bh.cmd -c "new_tab('https://example.com'); wait_for_load(); print(page_info())"
 ```
 
-Daemon down: `bh.cmd --airgap-check` then `bh.cmd browser`. After harness edits: `bh.cmd --reload`. Stop everything: `bh.cmd stop`.
+Daemon down: `bh.cmd --airgap-check` then `bh.cmd browser`. After harness edits: `bh.cmd --reload`.
 
 ## Do not
 
