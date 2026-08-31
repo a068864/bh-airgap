@@ -34,14 +34,13 @@ Daemon down: `bh.cmd --airgap-check` then `bh.cmd browser`. After harness edits:
 ## Page workflow
 
 1. `cdp("Accessibility.getFullAXTree")["nodes"]` — role, name, `backendDOMNodeId`. Filter in Python before printing
-2. `q = cdp("DOM.getBoxModel", backendNodeId=n)["model"]["content"]; x, y = sum(q[0::2])/4, sum(q[1::2])/4`
-3. Off-viewport (negative/oversized): scroll first. Then `click_at_xy(x, y)`
-4. Confirm with `js(...)` or `page_info()`
+2. `click_node(id)` scrolls if needed, then CDP-clicks the box. Or `click_selector(selector)`
+3. Confirm with `js(...)` or `page_info()`
 
-AX miss → `js(...)`. Layout/images → `capture_screenshot()` (`full=True` beyond viewport). Live XPaths → `js()` + `document.evaluate`. Typed field (React/Vue): `fill_input`, not `type_text`.
+AX miss → `js(...)`. Layout/images → `capture_screenshot()` (`full=True` beyond viewport). Live XPaths → `js()` + `document.evaluate`. Typed field (React/Vue): `fill_input`, not `type_text`. Native alert/confirm/prompt: `handle_dialog()`. `<select>`: `select_option(selector, value)`. SPA URL/text: `wait_for_url(...)` / `wait_for_text(...)`.
 
 ## Gotchas
 
 - Omnibox popups are not work tabs. CDP target order is not the tab strip
-- Coordinate clicks default; CDP mouse passes through iframes/shadow at the compositor
+- Coordinate clicks default; CDP mouse passes through iframes/shadow at the compositor. `click_selector` / `click_node` bring the attached tab to the front first.
 - CDP sees the local browser tab only (not Citrix/RDP)

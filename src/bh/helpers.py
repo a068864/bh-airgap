@@ -137,6 +137,15 @@ def page_info():
     expression = "JSON.stringify({url:location.href,title:document.title,w:innerWidth,h:innerHeight,sx:scrollX,sy:scrollY,pw:document.documentElement.scrollWidth,ph:document.documentElement.scrollHeight})"
     return json.loads(_runtime_evaluate(expression))
 
+def handle_dialog(accept=True, prompt_text=""):
+    """Accept or dismiss a native alert/confirm/prompt/beforeunload dialog.
+
+    page_info() returns {dialog: {...}} while one is open — the page JS thread
+    is frozen until this returns.
+    """
+    cdp("Page.handleJavaScriptDialog", accept=bool(accept), promptText=prompt_text or "")
+
+
 # --- input ---
 _debug_click_counter = 0
 
@@ -146,8 +155,44 @@ def click_at_xy(x, y, button="left", clicks=1):
         path = capture_screenshot(str(ipc._TMP / f"debug_click_{_debug_click_counter}.png"))
         print(f"[debug_click] saved {path} (x={x}, y={y})")
         _debug_click_counter += 1
+    cdp("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y, button="none")
     cdp("Input.dispatchMouseEvent", type="mousePressed", x=x, y=y, button=button, clickCount=clicks)
     cdp("Input.dispatchMouseEvent", type="mouseReleased", x=x, y=y, button=button, clickCount=clicks)
+
+def hover_at_xy(x, y):
+    cdp("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
+
+def _bring_attached_to_front():
+    """CDP mouse hits the visible compositor; background tabs swallow clicks."""
+    try:
+        activate_tab(current_tab())
+    except Exception:
+        pass
+
+def scroll_into_view(selector):
+    ok = js(
+        f"(()=>{{const e=document.querySelector({json.dumps(selector)});"
+        f"if(!e)return false;e.scrollIntoView({{block:'center',inline:'center'}});return true;}})()"
+    )
+    if not ok:
+        raise RuntimeError(f"scroll_into_view: element not found: {selector!r}")
+
+def click_selector(selector, timeout=0.0, button="left", clicks=1):
+    """Scroll the matched element into view and click its center via CDP mouse."""
+    if timeout > 0:
+        if not wait_for_element(selector, timeout=timeout):
+            raise RuntimeError(f"click_selector: element not found: {selector!r}")
+    scroll_into_view(selector)
+    box = js(
+        f"(()=>{{const e=document.querySelector({json.dumps(selector)});"
+        f"if(!e)return null;const r=e.getBoundingClientRect();"
+        f"return {{x:r.x+r.width/2,y:r.y+r.height/2}};}})()"
+    )
+    if not box:
+        raise RuntimeError(f"click_selector: element not found: {selector!r}")
+    _bring_attached_to_front()
+    click_at_xy(box["x"], box["y"], button=button, clicks=clicks)
+    return box
 
 def type_text(text):
     cdp("Input.insertText", text=text)
@@ -190,6 +235,19 @@ def fill_input(selector, text, clear_first=True, timeout=0.0):
         f"e.dispatchEvent(new Event('input',{{bubbles:true}}));"
         f"e.dispatchEvent(new Event('change',{{bubbles:true}}));}})();"
     )
+
+def select_option(selector, value):
+    """Set a <select> value and fire input+change so frameworks notice."""
+    chosen = js(
+        f"(()=>{{const e=document.querySelector({json.dumps(selector)});"
+        f"if(!e)return null;e.value={json.dumps(str(value))};"
+        f"e.dispatchEvent(new Event('input',{{bubbles:true}}));"
+        f"e.dispatchEvent(new Event('change',{{bubbles:true}}));"
+        f"return e.value;}})()"
+    )
+    if chosen is None:
+        raise RuntimeError(f"select_option: element not found: {selector!r}")
+    return chosen
 
 _KEYS = {  # key → (windowsVirtualKeyCode, code, text)
     "Enter": (13, "Enter", "\r"), "Tab": (9, "Tab", "\t"), "Backspace": (8, "Backspace", ""),
@@ -403,6 +461,27 @@ def wait_for_element(selector, timeout=10.0, visible=False):
         time.sleep(0.3)
     return False
 
+def wait_for_url(substr, timeout=15.0):
+    """Poll until location.href contains `substr`, or timeout. Returns True/False."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        href = js("location.href") or ""
+        if substr in href:
+            return True
+        time.sleep(0.3)
+    return False
+
+def wait_for_text(text, timeout=10.0):
+    """Poll until document.body.innerText contains `text`, or timeout. Returns True/False."""
+    needle = json.dumps(text)
+    check = f"(document.body&&(document.body.innerText||'').includes({needle}))"
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if js(check):
+            return True
+        time.sleep(0.3)
+    return False
+
 def wait_for_network_idle(timeout=10.0, idle_ms=500):
     """Wait until all in-flight requests finish and no Network.* events arrive for idle_ms ms.
 
@@ -437,6 +516,26 @@ def wait_for_network_idle(timeout=10.0, idle_ms=500):
             return True
         time.sleep(0.1)
     return False
+
+def _quad_center(content):
+    return sum(content[0::2]) / 4, sum(content[1::2]) / 4
+
+
+def click_node(backend_node_id, button="left", clicks=1):
+    """Scroll a backendDOMNodeId into view (if needed) and click its box-model center."""
+    try:
+        cdp("DOM.scrollIntoViewIfNeeded", backendNodeId=backend_node_id)
+    except Exception:
+        pass
+    model = (cdp("DOM.getBoxModel", backendNodeId=backend_node_id) or {}).get("model") or {}
+    content = model.get("content")
+    if not content or len(content) < 8:
+        raise RuntimeError(f"click_node: no box model for {backend_node_id}")
+    x, y = _quad_center(content)
+    _bring_attached_to_front()
+    click_at_xy(x, y, button=button, clicks=clicks)
+    return {"x": x, "y": y, "backendDOMNodeId": backend_node_id}
+
 
 def js(expression, target_id=None):
     """Run JS in the attached tab (default) or inside an iframe target (via iframe_target()).

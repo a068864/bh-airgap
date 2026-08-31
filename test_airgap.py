@@ -61,11 +61,18 @@ def test_dash_c():
     assert airgap.WIN_BROWSERS[0].endswith("msedge.exe")
 
 
+def test_quad_center():
+    from bh.helpers import _quad_center
+
+    assert _quad_center([0, 0, 10, 0, 10, 20, 0, 20]) == (5.0, 10.0)
+
+
 def test_skill_md():
     text = airgap.skill_text()
     assert text.lstrip().startswith("---")
     assert "bh.cmd -c" in text
     assert "name: bh-airgap" in text
+    assert "click_node" in text and "click_selector" in text and "handle_dialog" in text
     assert "opencode" not in text.lower()
     dest = airgap.skill_dest()
     assert dest.as_posix().endswith("/.config/bh/skills/bh-airgap")
@@ -233,6 +240,7 @@ if __name__ == "__main__":
     test_blocked()
     test_code()
     test_dash_c()
+    test_quad_center()
     test_skill_md()
     test_package_importable()
     test_no_pypi_deps()
