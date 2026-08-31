@@ -42,5 +42,5 @@ AX miss → `js(...)`. Layout/images → `capture_screenshot()` (`full=True` bey
 ## Gotchas
 
 - Omnibox popups are not work tabs. CDP target order is not the tab strip
-- Coordinate clicks default; CDP mouse passes through iframes/shadow at the compositor
+- Coordinate clicks default; CDP mouse passes through iframes/shadow at the compositor. `click_selector` / `click_node` bring the attached tab to the front first.
 - CDP sees the local browser tab only (not Citrix/RDP)

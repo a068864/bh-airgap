@@ -155,11 +155,19 @@ def click_at_xy(x, y, button="left", clicks=1):
         path = capture_screenshot(str(ipc._TMP / f"debug_click_{_debug_click_counter}.png"))
         print(f"[debug_click] saved {path} (x={x}, y={y})")
         _debug_click_counter += 1
+    cdp("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y, button="none")
     cdp("Input.dispatchMouseEvent", type="mousePressed", x=x, y=y, button=button, clickCount=clicks)
     cdp("Input.dispatchMouseEvent", type="mouseReleased", x=x, y=y, button=button, clickCount=clicks)
 
 def hover_at_xy(x, y):
     cdp("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
+
+def _bring_attached_to_front():
+    """CDP mouse hits the visible compositor; background tabs swallow clicks."""
+    try:
+        activate_tab(current_tab())
+    except Exception:
+        pass
 
 def scroll_into_view(selector):
     ok = js(
@@ -182,6 +190,7 @@ def click_selector(selector, timeout=0.0, button="left", clicks=1):
     )
     if not box:
         raise RuntimeError(f"click_selector: element not found: {selector!r}")
+    _bring_attached_to_front()
     click_at_xy(box["x"], box["y"], button=button, clicks=clicks)
     return box
 
@@ -561,6 +570,7 @@ def click_node(backend_node_id, button="left", clicks=1):
     if not content or len(content) < 8:
         raise RuntimeError(f"click_node: no box model for {backend_node_id}")
     x, y = _quad_center(content)
+    _bring_attached_to_front()
     click_at_xy(x, y, button=button, clicks=clicks)
     return {"x": x, "y": y, "backendDOMNodeId": backend_node_id}
 
