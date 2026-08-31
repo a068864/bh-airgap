@@ -46,8 +46,10 @@ If CDP never comes up, stop. Managed Chromium-based browsers with `RemoteDebuggi
 bh.cmd browser
 bh.cmd -c "print(page_info())"
 bh.cmd -c "new_tab('https://example.com'); wait_for_load(); print(page_info())"
+bh.cmd -c "print(ax_nodes(role='link')[:5])"
 bh.cmd script.py
 bh.cmd --reload
+bh.cmd stop
 ```
 
 cmd.exe has no bash heredocs. Always `-c`.
@@ -57,7 +59,9 @@ cmd.exe has no bash heredocs. Always `-c`.
 - `new_tab()` / `switch_tab()` attach without changing the visible tab. Call `activate_tab(target)` only if the page must be on screen.
 - If the current tab is stale or internal (`about:blank`, `chrome://`), `ensure_real_tab()`.
 - Raw CDP: `cdp("Domain.method", ...)`.
-- `--reload` stops the daemon so the next call starts on current code.
+- `bh.cmd --reload` stops the daemon so the next call starts on current code.
+- `bh.cmd stop` stops the daemon and the dedicated browser.
+- `bh.cmd --help` prints usage without starting the browser.
 - Task-specific helpers go in `data/agent-workspace/agent_helpers.py`.
 
 Use this when the task needs click, type, navigate, or JS rendering. For a public HTTP fetch, use `curl`. Do not attach to the default browser profile. This profile is empty: stop at a login wall; do not type passwords.
@@ -80,7 +84,7 @@ No pip packages, cloud browsers, auth, telemetry, recordings, video export, or P
 | `SKILL.md`         | agent skill (copied on `install`)            |
 | `test_airgap.py`   | stdlib CDP + lockdown checks                 |
 
-Browser binary override: `BH_BROWSER_PATH`. CDP port override: `BH_AIRGAP_PORT` (default 9333).
+Browser binary override: `BH_BROWSER_PATH`. CDP port override: `BH_AIRGAP_PORT` (default 9333). Extra Chromium flags: `BH_BROWSER_ARGS` (space-separated, e.g. `--headless=new --no-sandbox`).
 
 An existing CDP session on 9333 is reused even if a different browser is now preferred. Close that browser if you need a fresh profile.
 

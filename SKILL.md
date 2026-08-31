@@ -15,7 +15,7 @@ Helpers are pre-imported.
 bh.cmd -c "new_tab('https://example.com'); wait_for_load(); print(page_info())"
 ```
 
-Daemon down: `bh.cmd --airgap-check` then `bh.cmd browser`. After harness edits: `bh.cmd --reload`.
+Daemon down: `bh.cmd --airgap-check` then `bh.cmd browser`. After harness edits: `bh.cmd --reload`. Stop everything: `bh.cmd stop`.
 
 ## Do not
 
@@ -33,12 +33,11 @@ Daemon down: `bh.cmd --airgap-check` then `bh.cmd browser`. After harness edits:
 
 ## Page workflow
 
-1. `cdp("Accessibility.getFullAXTree")["nodes"]` — role, name, `backendDOMNodeId`. Filter in Python before printing
-2. `q = cdp("DOM.getBoxModel", backendNodeId=n)["model"]["content"]; x, y = sum(q[0::2])/4, sum(q[1::2])/4`
-3. Off-viewport (negative/oversized): scroll first. Then `click_at_xy(x, y)`
-4. Confirm with `js(...)` or `page_info()`
+1. `ax_nodes(role=..., name=...)` — filtered AX tree (`role`, `name`, `backendDOMNodeId`)
+2. Off-viewport: `click_node` scrolls first. Or `scroll_into_view(selector)` then `click_selector(selector)`
+3. Confirm with `js(...)` or `page_info()`
 
-AX miss → `js(...)`. Layout/images → `capture_screenshot()` (`full=True` beyond viewport). Live XPaths → `js()` + `document.evaluate`. Typed field (React/Vue): `fill_input`, not `type_text`.
+AX miss → `js(...)`. Layout/images → `capture_screenshot()` (`full=True` beyond viewport). Live XPaths → `js()` + `document.evaluate`. Typed field (React/Vue): `fill_input`, not `type_text`. Native alert/confirm/prompt: `handle_dialog()`. `<select>`: `select_option(selector, value)`. SPA URL/text: `wait_for_url(...)` / `wait_for_text(...)`.
 
 ## Gotchas
 

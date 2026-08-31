@@ -164,7 +164,7 @@ class Daemon:
                 )
             except Exception as e:
                 log(f"enable {d} on {session_id}: {e}")
-        await asyncio.gather(*(enable_one(d) for d in ("Page", "DOM", "Runtime", "Network")))
+        await asyncio.gather(*(enable_one(d) for d in ("Page", "DOM", "Runtime", "Network", "Accessibility")))
 
     def _record_session_replacement(self, stale_session, replacement_session):
         if not stale_session or not replacement_session or stale_session == replacement_session:
@@ -282,7 +282,7 @@ class Daemon:
 
         method = req["method"]
         params = req.get("params") or {}
-        sid = None if method.startswith("Target.") else (req.get("session_id") or self.session)
+        sid = None if method.startswith(("Target.", "Browser.")) else (req.get("session_id") or self.session)
         try:
             return {"result": await self.cdp.send_raw(method, params, session_id=sid)}
         except Exception as e:

@@ -59,6 +59,53 @@ def test_dash_c():
     argv, code = airgap.task_from_argv(["-c", "print(page_info())"])
     assert argv == [] and "page_info" in code
     assert airgap.WIN_BROWSERS[0].endswith("msedge.exe")
+    assert "microsoft-edge-stable" in airgap.LINUX_BROWSERS
+    assert "chromium-browser" in airgap.LINUX_BROWSERS
+
+
+def test_help():
+    import subprocess
+
+    r = subprocess.run(
+        [sys.executable, str(airgap.HERE / "airgap.py"), "--help"],
+        capture_output=True, text=True,
+    )
+    assert r.returncode == 0, r.stderr
+    out = r.stdout
+    assert "stop" in out and "--airgap-check" in out
+    assert airgap.bh_cmd().name in out
+    assert "click_selector" in out
+
+
+def test_ax_filter():
+    from bh.helpers import _filter_ax_nodes, _quad_center
+
+    nodes = [
+        {"ignored": True, "backendDOMNodeId": 1, "role": {"value": "button"}, "name": {"value": "Go"}},
+        {"backendDOMNodeId": 2, "role": {"value": "link"}, "name": {"value": "More Info"}},
+        {"backendDOMNodeId": 3, "role": {"value": "link"}, "name": {"value": "Home"}},
+        {"role": {"value": "generic"}},
+    ]
+    assert _filter_ax_nodes(nodes, role="LINK", name="info") == [
+        {"role": "link", "name": "More Info", "backendDOMNodeId": 2},
+    ]
+    assert _filter_ax_nodes(nodes, include_ignored=True, limit=1)[0]["backendDOMNodeId"] == 1
+    assert _filter_ax_nodes(nodes, role="link", limit=10) == [
+        {"role": "link", "name": "More Info", "backendDOMNodeId": 2},
+        {"role": "link", "name": "Home", "backendDOMNodeId": 3},
+    ]
+    assert _quad_center([0, 0, 10, 0, 10, 20, 0, 20]) == (5.0, 10.0)
+
+
+def test_stop_noop():
+    import subprocess
+
+    r = subprocess.run(
+        [sys.executable, str(airgap.HERE / "airgap.py"), "stop"],
+        capture_output=True, text=True, cwd=str(airgap.HERE),
+    )
+    assert r.returncode == 0, r.stderr + r.stdout
+    assert "stopped" in r.stdout
 
 
 def test_skill_md():
@@ -66,6 +113,7 @@ def test_skill_md():
     assert text.lstrip().startswith("---")
     assert "bh.cmd -c" in text
     assert "name: bh-airgap" in text
+    assert "ax_nodes" in text and "click_selector" in text and "handle_dialog" in text
     assert "opencode" not in text.lower()
     dest = airgap.skill_dest()
     assert dest.as_posix().endswith("/.config/bh/skills/bh-airgap")
@@ -233,6 +281,9 @@ if __name__ == "__main__":
     test_blocked()
     test_code()
     test_dash_c()
+    test_help()
+    test_ax_filter()
+    test_stop_noop()
     test_skill_md()
     test_package_importable()
     test_no_pypi_deps()
