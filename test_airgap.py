@@ -61,23 +61,9 @@ def test_dash_c():
     assert airgap.WIN_BROWSERS[0].endswith("msedge.exe")
 
 
-def test_ax_filter():
-    from bh.helpers import _filter_ax_nodes, _quad_center
+def test_quad_center():
+    from bh.helpers import _quad_center
 
-    nodes = [
-        {"ignored": True, "backendDOMNodeId": 1, "role": {"value": "button"}, "name": {"value": "Go"}},
-        {"backendDOMNodeId": 2, "role": {"value": "link"}, "name": {"value": "More Info"}},
-        {"backendDOMNodeId": 3, "role": {"value": "link"}, "name": {"value": "Home"}},
-        {"role": {"value": "generic"}},
-    ]
-    assert _filter_ax_nodes(nodes, role="LINK", name="info") == [
-        {"role": "link", "name": "More Info", "backendDOMNodeId": 2},
-    ]
-    assert _filter_ax_nodes(nodes, include_ignored=True, limit=1)[0]["backendDOMNodeId"] == 1
-    assert _filter_ax_nodes(nodes, role="link", limit=10) == [
-        {"role": "link", "name": "More Info", "backendDOMNodeId": 2},
-        {"role": "link", "name": "Home", "backendDOMNodeId": 3},
-    ]
     assert _quad_center([0, 0, 10, 0, 10, 20, 0, 20]) == (5.0, 10.0)
 
 
@@ -86,7 +72,7 @@ def test_skill_md():
     assert text.lstrip().startswith("---")
     assert "bh.cmd -c" in text
     assert "name: bh-airgap" in text
-    assert "ax_nodes" in text and "click_selector" in text and "handle_dialog" in text
+    assert "click_node" in text and "click_selector" in text and "handle_dialog" in text
     assert "opencode" not in text.lower()
     dest = airgap.skill_dest()
     assert dest.as_posix().endswith("/.config/bh/skills/bh-airgap")
@@ -254,7 +240,7 @@ if __name__ == "__main__":
     test_blocked()
     test_code()
     test_dash_c()
-    test_ax_filter()
+    test_quad_center()
     test_skill_md()
     test_package_importable()
     test_no_pypi_deps()

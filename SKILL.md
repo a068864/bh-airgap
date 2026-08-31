@@ -33,8 +33,8 @@ Daemon down: `bh.cmd --airgap-check` then `bh.cmd browser`. After harness edits:
 
 ## Page workflow
 
-1. `ax_nodes(role=..., name=...)` — filtered AX tree (`role`, `name`, `backendDOMNodeId`)
-2. Off-viewport: `click_node` scrolls first. Or `scroll_into_view(selector)` then `click_selector(selector)`
+1. `cdp("Accessibility.getFullAXTree")["nodes"]` — role, name, `backendDOMNodeId`. Filter in Python before printing
+2. `click_node(id)` scrolls if needed, then CDP-clicks the box. Or `click_selector(selector)`
 3. Confirm with `js(...)` or `page_info()`
 
 AX miss → `js(...)`. Layout/images → `capture_screenshot()` (`full=True` beyond viewport). Live XPaths → `js()` + `document.evaluate`. Typed field (React/Vue): `fill_input`, not `type_text`. Native alert/confirm/prompt: `handle_dialog()`. `<select>`: `select_option(selector, value)`. SPA URL/text: `wait_for_url(...)` / `wait_for_text(...)`.

@@ -164,7 +164,7 @@ class Daemon:
                 )
             except Exception as e:
                 log(f"enable {d} on {session_id}: {e}")
-        await asyncio.gather(*(enable_one(d) for d in ("Page", "DOM", "Runtime", "Network", "Accessibility")))
+        await asyncio.gather(*(enable_one(d) for d in ("Page", "DOM", "Runtime", "Network")))
 
     def _record_session_replacement(self, stale_session, replacement_session):
         if not stale_session or not replacement_session or stale_session == replacement_session:

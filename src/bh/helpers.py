@@ -517,46 +517,8 @@ def wait_for_network_idle(timeout=10.0, idle_ms=500):
         time.sleep(0.1)
     return False
 
-def _ax_value(node, key):
-    v = node.get(key)
-    return v.get("value") if isinstance(v, dict) else v
-
-
 def _quad_center(content):
     return sum(content[0::2]) / 4, sum(content[1::2]) / 4
-
-
-def _filter_ax_nodes(nodes, role=None, name=None, include_ignored=False, limit=40):
-    """Filter Accessibility.getFullAXTree nodes down to clickable summaries."""
-    role_l = role.lower() if role else None
-    name_l = name.lower() if name else None
-    out = []
-    for n in nodes:
-        if not include_ignored and n.get("ignored"):
-            continue
-        bid = n.get("backendDOMNodeId")
-        if bid is None:
-            continue
-        r = _ax_value(n, "role")
-        nm = _ax_value(n, "name")
-        if role_l and (r or "").lower() != role_l:
-            continue
-        if name_l and name_l not in (nm or "").lower():
-            continue
-        out.append({"role": r, "name": nm, "backendDOMNodeId": bid})
-        if len(out) >= limit:
-            break
-    return out
-
-
-def ax_nodes(role=None, name=None, include_ignored=False, limit=40):
-    """Filtered AX tree: [{role, name, backendDOMNodeId}, ...].
-
-    Prefer this over dumping Accessibility.getFullAXTree. Pass the id to click_node().
-    `name` is a case-insensitive substring; `role` is a case-insensitive exact match.
-    """
-    nodes = cdp("Accessibility.getFullAXTree").get("nodes") or []
-    return _filter_ax_nodes(nodes, role=role, name=name, include_ignored=include_ignored, limit=limit)
 
 
 def click_node(backend_node_id, button="left", clicks=1):
