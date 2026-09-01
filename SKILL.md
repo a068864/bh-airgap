@@ -30,6 +30,7 @@ Daemon down: `bh.cmd --airgap-check` then `bh.cmd browser`. After harness edits:
 - Stale / `about:blank` / `chrome://`: `ensure_real_tab()`
 - `new_tab()` / `switch_tab()` do not change the visible tab. `activate_tab(target)` only if the user asks or the page pauses while hidden
 - Site helpers: `$BH_AGENT_WORKSPACE/agent_helpers.py`. Host notes if `BH_DOMAIN_SKILLS=1`: `$BH_AGENT_WORKSPACE/domain-skills/<host>/`
+- Sparse normalized QA inventory (missing URLs/steps/locators): `.cursor/skills/qa-discover/SKILL.md`. Write findings MD. Do not invent specifics.
 
 ## Page workflow
 

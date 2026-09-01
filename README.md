@@ -62,7 +62,7 @@ cmd.exe has no bash heredocs. Always `-c`.
 
 Use this when the task needs click, type, navigate, or JS rendering. For a public HTTP fetch, use `curl`. Do not attach to the default browser profile. This profile is empty: stop at a login wall; do not type passwords.
 
-Agent workflow (AX-tree click, screenshots, live XPaths) lives in `SKILL.md`.
+Agent workflow (AX-tree click, screenshots, live XPaths) lives in `SKILL.md`. Incomplete normalized QA lists (missing URLs/steps/locators): `.cursor/skills/qa-discover/SKILL.md`.
 
 ## Not included
 
@@ -78,6 +78,7 @@ No pip packages, cloud browsers, auth, telemetry, recordings, video export, or P
 | `data/`            | harness home (`BH_HOME`)                     |
 | `browser-profile/` | dedicated Chromium-based profile             |
 | `SKILL.md`         | agent skill (copied on `install`)            |
+| `.cursor/skills/qa-discover/SKILL.md` | draft skill: sparse QA inventory → live page → findings MD |
 | `test_airgap.py`   | stdlib CDP + lockdown checks                 |
 
 Browser binary override: `BH_BROWSER_PATH`. CDP port override: `BH_AIRGAP_PORT` (default 9333).

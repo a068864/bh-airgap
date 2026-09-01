@@ -72,6 +72,11 @@ def test_skill_md():
     for name in ("README.md", "SKILL.md", "airgap.py"):
         blob = (airgap.HERE / name).read_text(encoding="utf-8").lower()
         assert "opencode" not in blob, name
+    qa = airgap.HERE / ".cursor" / "skills" / "qa-discover" / "SKILL.md"
+    qtext = qa.read_text(encoding="utf-8")
+    assert qtext.lstrip().startswith("---")
+    assert "name: qa-discover" in qtext
+    assert "opencode" not in qtext.lower()
 
 
 def test_package_importable():
