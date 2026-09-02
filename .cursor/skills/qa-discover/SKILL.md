@@ -14,6 +14,8 @@ description: >-
 
 This skill is the *work method*. Browser primitives live in repo-root `SKILL.md` (bh-airgap). If a rule here conflicts with bh-airgap safety rules (SSO, passwords, loopback CDP), bh-airgap wins.
 
+To have the agent **learn on every hop** (nav graph + screen catalog, reuse next visit): paste `.cursor/skills/qa-discover/PROMPT-learn-navigate.md`.
+
 ## Job
 
 For each sparse case: find the screen, observe the UI, optionally walk a safe fill, and write what you learned as markdown. The inventory keeps stable ids and titles. Findings files hold the missing specifics.
